@@ -41,18 +41,21 @@
 </head>
 <body>
 
-<button id="dashboardEditToggle" class="dashboard-edit-toggle" type="button" aria-label="Modifica dashboard" aria-pressed="false" title="Modifica dashboard">
-    <span aria-hidden="true"></span>
-</button>
-
 <aside id="widgetPanel" class="widget-panel" aria-label="Aggiungi widget" hidden>
     <div class="widget-panel-heading">
         <div>
             <p class="widget-panel-eyebrow">PERSONALIZZA</p>
-            <h2>Widget</h2>
+            <h2>Dashboard</h2>
         </div>
-        <button id="closeWidgetPanel" class="widget-panel-close" type="button" aria-label="Nascondi pannello widget">×</button>
+        <button id="closeWidgetPanel" class="widget-panel-close" type="button" aria-label="Conferma e termina personalizzazione" title="Conferma e termina">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
+        </button>
     </div>
+    <div class="customization-tabs" role="tablist" aria-label="Sezione personalizzazione">
+        <button type="button" class="customization-tab is-active" role="tab" aria-selected="true" data-customization-tab="widgets">Widget</button>
+        <button type="button" class="customization-tab" role="tab" aria-selected="false" data-customization-tab="background">Sfondi</button>
+    </div>
+    <div class="customization-section is-active" data-customization-section="widgets">
     <p class="widget-panel-hint">Aggiungi un widget e trascinalo dove preferisci. Puoi cambiarne la dimensione dalla dashboard.</p>
     <div class="dashboard-spacing-control">
         <label for="dashboardColumnSpacing">Distanza tra icone <span id="dashboardColumnSpacingValue">8 px</span></label>
@@ -73,9 +76,65 @@
         <div id="dashboardAppList" class="dashboard-app-list"></div>
     </section>
     <div class="widget-picker">
-        <button type="button" data-add-widget="clock"><span aria-hidden="true">◷</span><span>Orologio</span></button>
-        <button type="button" data-add-widget="weather"><span aria-hidden="true">☼</span><span>Meteo</span></button>
-        <button type="button" data-add-widget="date"><span aria-hidden="true">▦</span><span>Data</span></button>
+        <button type="button" data-add-widget="clock">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+            <span>Orologio</span>
+        </button>
+        <button type="button" data-add-widget="weather">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7.5 18.5h9a4 4 0 0 0 .7-7.9A5.5 5.5 0 0 0 6.7 9.3a4.6 4.6 0 0 0 .8 9.2Z"></path></svg>
+            <span>Meteo</span>
+        </button>
+        <button type="button" data-add-widget="date">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"></rect><path d="M7.5 3.5v4M16.5 3.5v4M3.5 9.5h17M8 13h2M14 13h2M8 17h2"></path></svg>
+            <span>Data</span>
+        </button>
+    </div>
+    </div>
+    <div class="customization-section" data-customization-section="background">
+        <p class="widget-panel-hint">Scegli un preset o crea uno sfondo con colori personalizzati.</p>
+        <div class="background-subsection">
+            <h3>Preset</h3>
+            <div class="background-presets" role="group" aria-label="Sfondi predefiniti">
+                <button type="button" class="background-preset" data-background-preset="midnight" aria-label="Preset Midnight">
+                    <span class="preset-preview preset-midnight"></span>
+                    <span>Midnight</span>
+                </button>
+                <button type="button" class="background-preset" data-background-preset="aurora" aria-label="Preset Aurora">
+                    <span class="preset-preview preset-aurora"></span>
+                    <span>Aurora</span>
+                </button>
+                <button type="button" class="background-preset" data-background-preset="sunset" aria-label="Preset Sunset">
+                    <span class="preset-preview preset-sunset"></span>
+                    <span>Sunset</span>
+                </button>
+                <button type="button" class="background-preset" data-background-preset="ocean" aria-label="Preset Ocean">
+                    <span class="preset-preview preset-ocean"></span>
+                    <span>Ocean</span>
+                </button>
+            </div>
+        </div>
+        <div class="background-subsection">
+            <h3>Colore personalizzato</h3>
+            <label class="background-color-row" for="dashboardBackgroundColor">
+                <span>Colore</span>
+                <input id="dashboardBackgroundColor" type="color" value="#050505">
+            </label>
+        </div>
+        <div class="background-subsection">
+            <h3>Gradiente personalizzato</h3>
+            <div class="gradient-color-row">
+                <label for="dashboardGradientStart">Inizio<input id="dashboardGradientStart" type="color" value="#1b3a70"></label>
+                <label for="dashboardGradientEnd">Fine<input id="dashboardGradientEnd" type="color" value="#7a5ba7"></label>
+            </div>
+            <label class="gradient-angle" for="dashboardGradientAngle">
+                <span>Angolo <b id="dashboardGradientAngleValue">135°</b></span>
+                <input id="dashboardGradientAngle" type="range" min="0" max="360" step="1" value="135">
+            </label>
+        </div>
+        <button type="button" class="background-image-card" disabled>
+            <svg class="background-image-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m5.5 17 4.7-4.7 3.2 3.2 2.1-2.1 3.5 3.5"></path></svg>
+            <span><strong>Immagine</strong><small>Coming soon</small></span>
+        </button>
     </div>
 </aside>
 <button id="openWidgetPanel" class="open-widget-panel" type="button" hidden>Widget</button>
@@ -91,9 +150,16 @@
     </div>
     
     <div class="island-dropdown">
+        <button id="dashboardEditToggle" class="customize-link" type="button" aria-label="Personalizza dashboard" aria-pressed="false" title="Personalizza dashboard">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M4 20h4L19.2 8.8a2.1 2.1 0 0 0-3-3L5 17v3Z"></path>
+                <path d="m14.8 7.2 3 3"></path>
+            </svg>
+            <span>Personalizza</span>
+        </button>
         <button id="logoutBtn" class="logout-link">
-            <span>Logout</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+            <span>Logout</span>
         </button>
     </div>
 </div>

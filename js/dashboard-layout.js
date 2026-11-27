@@ -26,6 +26,11 @@ const columnSpacingInput = document.getElementById('dashboardColumnSpacing');
 const columnSpacingValue = document.getElementById('dashboardColumnSpacingValue');
 const rowSpacingInput = document.getElementById('dashboardRowSpacing');
 const rowSpacingValue = document.getElementById('dashboardRowSpacingValue');
+const backgroundColorInput = document.getElementById('dashboardBackgroundColor');
+const gradientStartInput = document.getElementById('dashboardGradientStart');
+const gradientEndInput = document.getElementById('dashboardGradientEnd');
+const gradientAngleInput = document.getElementById('dashboardGradientAngle');
+const gradientAngleValue = document.getElementById('dashboardGradientAngleValue');
 const sizes = ['small', 'medium', 'large'];
 const defaultCity = { name: 'Roma', country: 'Italia', latitude: 41.9028, longitude: 12.4964 };
 const appElements = new Map(Array.from(canvas.querySelectorAll(':scope > .app-item[data-layout-id]'))
@@ -46,6 +51,7 @@ let weatherCity = defaultCity;
 let removedAppIds = new Set();
 let dashboardColumnSpacing = 8;
 let dashboardRowSpacing = 8;
+let dashboardBackground = { type: 'preset', preset: 'midnight' };
 const weatherRequestIds = new WeakMap();
 
 const getAppItems = () => Array.from(appElements.values());
@@ -134,6 +140,47 @@ function updateSpacingControl() {
     columnSpacingValue.textContent = `${dashboardColumnSpacing} px`;
     rowSpacingInput.value = String(dashboardRowSpacing);
     rowSpacingValue.textContent = `${dashboardRowSpacing} px`;
+}
+
+const backgroundPresets = {
+    midnight: { base: '#050505', css: 'radial-gradient(ellipse 65% 55% at 15% -10%, rgba(126,168,248,0.22) 0%, transparent 60%), radial-gradient(ellipse 55% 50% at 90% 105%, rgba(167,139,250,0.20) 0%, transparent 55%), radial-gradient(ellipse 45% 35% at 50% 45%, rgba(255,255,255,0.04) 0%, transparent 70%)' },
+    aurora: { base: '#08131f', css: 'linear-gradient(135deg, #08131f 0%, #285c78 52%, #8a62b2 100%)' },
+    sunset: { base: '#24112f', css: 'linear-gradient(135deg, #24112f 0%, #b55267 58%, #ed9e62 100%)' },
+    ocean: { base: '#061923', css: 'linear-gradient(135deg, #061923 0%, #08788c 55%, #62c7b2 100%)' }
+};
+
+function applyDashboardBackground(background) {
+    dashboardBackground = background || { type: 'preset', preset: 'midnight' };
+    let base = '#050505';
+    let css = backgroundPresets.midnight.css;
+
+    if (dashboardBackground.type === 'color') {
+        base = /^#[0-9a-f]{6}$/i.test(dashboardBackground.color || '') ? dashboardBackground.color : '#050505';
+        css = base;
+        backgroundColorInput.value = base;
+    } else if (dashboardBackground.type === 'gradient') {
+        const start = /^#[0-9a-f]{6}$/i.test(dashboardBackground.start || '') ? dashboardBackground.start : '#1b3a70';
+        const end = /^#[0-9a-f]{6}$/i.test(dashboardBackground.end || '') ? dashboardBackground.end : '#7a5ba7';
+        const angle = Math.max(0, Math.min(360, Number(dashboardBackground.angle) || 135));
+        base = start;
+        css = `linear-gradient(${angle}deg, ${start}, ${end})`;
+        gradientStartInput.value = start;
+        gradientEndInput.value = end;
+        gradientAngleInput.value = String(angle);
+        gradientAngleValue.textContent = `${angle}°`;
+    } else {
+        const preset = backgroundPresets[dashboardBackground.preset] ? dashboardBackground.preset : 'midnight';
+        dashboardBackground = { type: 'preset', preset };
+        base = backgroundPresets[preset].base;
+        css = backgroundPresets[preset].css;
+    }
+
+    document.documentElement.style.setProperty('--dashboard-base-background', base);
+    document.documentElement.style.setProperty('--dashboard-background', css);
+    document.querySelectorAll('[data-background-preset]').forEach((button) => {
+        button.classList.toggle('is-active', dashboardBackground.type === 'preset'
+            && button.dataset.backgroundPreset === dashboardBackground.preset);
+    });
 }
 
 function renderAppPicker() {
@@ -266,7 +313,8 @@ function saveLayout() {
                 dashboardLayout,
                 hiddenDashboardApps: Array.from(removedAppIds),
                 dashboardColumnSpacing,
-                dashboardRowSpacing
+                dashboardRowSpacing,
+                dashboardBackground
             }, { merge: true });
             showStatus('Dashboard salvata');
         } catch (error) {
@@ -617,15 +665,15 @@ function setEditMode(enabled) {
     isEditing = enabled;
     document.body.classList.toggle('dashboard-editing', enabled);
     editToggle.setAttribute('aria-pressed', String(enabled));
-    editToggle.setAttribute('aria-label', enabled ? 'Blocca dashboard' : 'Modifica dashboard');
-    editToggle.title = enabled ? 'Blocca dashboard' : 'Modifica dashboard';
+    editToggle.setAttribute('aria-label', enabled ? 'Termina personalizzazione' : 'Personalizza dashboard');
+    editToggle.title = enabled ? 'Termina personalizzazione' : 'Personalizza dashboard';
     widgetPanel.hidden = !enabled;
-    openWidgetPanel.hidden = !enabled;
+    openWidgetPanel.hidden = true;
 }
 
 function collapseWidgetPanel() {
     widgetPanel.hidden = true;
-    openWidgetPanel.hidden = !isEditing;
+    openWidgetPanel.hidden = true;
 }
 
 let dragState = null;
@@ -683,7 +731,7 @@ function handlePointerUp(event) {
 
 editToggle.addEventListener('click', () => setEditMode(!isEditing));
 document.getElementById('closeWidgetPanel').addEventListener('click', () => {
-    collapseWidgetPanel();
+    setEditMode(false);
 });
 openWidgetPanel.addEventListener('click', () => {
     widgetPanel.hidden = false;
@@ -703,6 +751,49 @@ rowSpacingInput.addEventListener('input', () => {
     updateSpacingControl();
 });
 rowSpacingInput.addEventListener('change', saveLayout);
+
+document.querySelectorAll('[data-customization-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('[data-customization-tab]').forEach((item) => {
+            const active = item === tab;
+            item.classList.toggle('is-active', active);
+            item.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('[data-customization-section]').forEach((section) => {
+            section.classList.toggle('is-active', section.dataset.customizationSection === tab.dataset.customizationTab);
+        });
+    });
+});
+
+document.querySelectorAll('[data-background-preset]').forEach((button) => {
+    button.addEventListener('click', () => {
+        applyDashboardBackground({ type: 'preset', preset: button.dataset.backgroundPreset });
+        saveLayout();
+    });
+});
+
+backgroundColorInput.addEventListener('input', () => {
+    applyDashboardBackground({ type: 'color', color: backgroundColorInput.value });
+});
+backgroundColorInput.addEventListener('change', saveLayout);
+
+function applyCustomGradient() {
+    const angle = Number(gradientAngleInput.value);
+    gradientAngleValue.textContent = `${angle}°`;
+    applyDashboardBackground({
+        type: 'gradient',
+        start: gradientStartInput.value,
+        end: gradientEndInput.value,
+        angle
+    });
+}
+
+gradientStartInput.addEventListener('input', applyCustomGradient);
+gradientStartInput.addEventListener('change', saveLayout);
+gradientEndInput.addEventListener('input', applyCustomGradient);
+gradientEndInput.addEventListener('change', saveLayout);
+gradientAngleInput.addEventListener('input', applyCustomGradient);
+gradientAngleInput.addEventListener('change', saveLayout);
 
 widgetPanel.addEventListener('click', (event) => {
     const button = event.target.closest('[data-add-widget]');
@@ -798,6 +889,7 @@ onAuthStateChanged(auth, async (user) => {
                 ? Math.max(0, Math.min(32, Math.round(data.dashboardSpacing)))
             : 8;
         updateSpacingControl();
+        applyDashboardBackground(data.dashboardBackground);
         setupAppRemoveControls();
         for (const appId of removedAppIds) appElements.get(appId)?.classList.add('app-removed');
         renderAppPicker();
@@ -829,6 +921,7 @@ onAuthStateChanged(auth, async (user) => {
         if (!hasSavedLayout || hasRemovedWidgets) saveLayout();
     } catch (error) {
         console.error('Impossibile caricare la disposizione della dashboard:', error);
+        applyDashboardBackground({ type: 'preset', preset: 'midnight' });
         layout = makeDefaultLayout();
         addWidgetsToCanvas(layout);
         isLoaded = true;
