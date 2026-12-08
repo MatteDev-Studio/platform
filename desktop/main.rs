@@ -80,3 +80,4 @@ fn main() -> wry::Result<()> {
         }
     });
 }
+// Always leave a empty line at the end of the file to avoid compilation errors in some environments.
