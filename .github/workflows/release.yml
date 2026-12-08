@@ -1,0 +1,177 @@
+
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - desktop/main.rs
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - desktop/main.rs
+  workflow_dispatch:
+
+env:
+  BIN_NAME: Platform
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Determine release version
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(date -u +'%Y.%-m.%-d')"
+          fi
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # ------------------------------------------------------------------
+  # check the code, run tests, and lint
+  # ------------------------------------------------------------------
+  check:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all
+
+  # ------------------------------------------------------------------
+  # Binary Build
+  # ------------------------------------------------------------------
+  build:
+    name: Build ${{ matrix.target }}
+    needs: [check, version]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux (musl = binario statico, gira su qualsiasi distro)
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-musl,  cross: true }
+          - { os: ubuntu-latest,    target: aarch64-unknown-linux-musl, cross: true }
+          # Windows
+          - { os: windows-latest,   target: x86_64-pc-windows-msvc,     cross: false }
+          - { os: windows-latest,   target: aarch64-pc-windows-msvc,    cross: false }
+          # macOS (Apple Silicon + Intel, entrambi dal runner ARM)
+          - { os: macos-latest,     target: aarch64-apple-darwin,       cross: false }
+          - { os: macos-latest,     target: x86_64-apple-darwin,        cross: false }
+          # FreeBSD (cross-compilato da Linux)
+          - { os: ubuntu-latest,    target: x86_64-unknown-freebsd,     cross: true }
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Installa cross
+        if: matrix.cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Compila
+        shell: bash
+        run: |
+          if [[ "${{ matrix.cross }}" == "true" ]]; then
+            cross build --release --locked --target ${{ matrix.target }}
+          else
+            cargo build --release --locked --target ${{ matrix.target }}
+          fi
+
+      - name: Crea archivio
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.value }}
+        run: |
+          NAME="${BIN_NAME}-${VERSION}-${{ matrix.target }}"
+          cd "target/${{ matrix.target }}/release"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            7z a "../../../${NAME}.zip" "${BIN_NAME}.exe"
+          else
+            tar czf "../../../${NAME}.tar.gz" "${BIN_NAME}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: Platform-*
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # Release on github
+  # ------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    needs: [version, build]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update date tag
+        if: github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        env:
+          TAG_NAME: ${{ needs.version.outputs.value }}
+        with:
+          script: |
+            const ref = `tags/${process.env.TAG_NAME}`;
+            const params = { owner: context.repo.owner, repo: context.repo.repo, ref };
+            try {
+              const existing = await github.rest.git.getRef(params);
+              if (existing.data.object.sha !== context.sha) {
+                await github.rest.git.updateRef({ ...params, sha: context.sha, force: true });
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `refs/${ref}`,
+                sha: context.sha,
+              });
+            }
+
+      - name: Checksum
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref == 'refs/heads/main' && needs.version.outputs.value || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Platform ${{ needs.version.outputs.value }}
+          files: dist/*
+          generate_release_notes: true
