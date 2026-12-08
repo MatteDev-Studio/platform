@@ -1,9 +1,14 @@
+#![cfg_attr(
+    all(target_os = "windows", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
+
 use std::process::Command;
 use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoop},
-    window::WindowBuilder,
+    window::{Icon, WindowBuilder},
 };
 use wry::WebViewBuilder;
 
@@ -25,15 +30,20 @@ fn open_in_system_browser(url: &str) {
     let _ = Command::new("xdg-open").arg(url).spawn();
 }
 
-fn main() -> wry::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoop::new();
+    let icon = image::load_from_memory(include_bytes!("../img/platform-logo.png"))?
+        .resize_exact(256, 256, image::imageops::FilterType::Lanczos3)
+        .into_rgba8();
+    let (icon_width, icon_height) = icon.dimensions();
+    let icon = Icon::from_rgba(icon.into_raw(), icon_width, icon_height)?;
 
     let window = WindowBuilder::new()
         .with_title("MatteDev Platform")
         .with_inner_size(LogicalSize::new(1200.0, 800.0))
         .with_resizable(false)
-        .build(&event_loop)
-        .unwrap();
+        .with_window_icon(Some(icon))
+        .build(&event_loop)?;
 
     let custom_js = r#"
         document.addEventListener('click', function(e) {

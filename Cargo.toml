@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 tao = "0.38.0"
 wry = "0.58.2"
 
