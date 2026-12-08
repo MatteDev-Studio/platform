@@ -76,14 +76,14 @@ jobs:
       matrix:
         include:
           # Linux (WebKitGTK richiede le librerie di sistema GNU/Linux)
-          - { os: ubuntu-latest,    target: x86_64-unknown-linux-gnu,   cross: false }
-          - { os: ubuntu-latest,    target: aarch64-unknown-linux-gnu,  cross: true }
+          - { os: ubuntu-latest,     target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm,  target: aarch64-unknown-linux-gnu }
           # Windows
-          - { os: windows-latest,   target: x86_64-pc-windows-msvc,     cross: false }
-          - { os: windows-latest,   target: aarch64-pc-windows-msvc,    cross: false }
+          - { os: windows-latest,    target: x86_64-pc-windows-msvc }
+          - { os: windows-latest,    target: aarch64-pc-windows-msvc }
           # macOS (Apple Silicon + Intel, entrambi dal runner ARM)
-          - { os: macos-latest,     target: aarch64-apple-darwin,       cross: false }
-          - { os: macos-latest,     target: x86_64-apple-darwin,        cross: false }
+          - { os: macos-latest,      target: aarch64-apple-darwin }
+          - { os: macos-latest,      target: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v5
 
@@ -92,7 +92,7 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Install Linux WebView dependencies
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes libwebkit2gtk-4.1-dev pkg-config
@@ -101,20 +101,8 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: Installa cross
-        if: matrix.cross
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cross
-
       - name: Compila
-        shell: bash
-        run: |
-          if [[ "${{ matrix.cross }}" == "true" ]]; then
-            cross build --release --locked --target ${{ matrix.target }}
-          else
-            cargo build --release --locked --target ${{ matrix.target }}
-          fi
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Crea archivio
         shell: bash
