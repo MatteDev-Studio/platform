@@ -4,6 +4,8 @@
 )]
 
 use std::process::Command;
+#[cfg(target_os = "linux")]
+use tao::platform::unix::WindowExtUnix;
 use tao::{
     dpi::LogicalSize,
     event::{Event, StartCause, WindowEvent},
@@ -11,6 +13,17 @@ use tao::{
     window::{Icon, WindowBuilder},
 };
 use wry::WebViewBuilder;
+#[cfg(target_os = "linux")]
+use wry::WebViewBuilderExtUnix;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15 mdev/app";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15 mdev/app";
+#[cfg(target_os = "windows")]
+const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 mdev/app";
+#[cfg(target_os = "macos")]
+const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15 mdev/app";
 
 fn open_in_system_browser(url: &str) {
     // Controllo basilare per evitare schemi non HTTP/HTTPS
@@ -65,17 +78,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     "#;
 
-    let _webview = WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_url("https://platform.mattedev.com/pages/dashboard.html")
-        .with_user_agent("mdev/app")
+        .with_user_agent(USER_AGENT)
         .with_initialization_script(custom_js)
         .with_ipc_handler(|msg| {
             let body = msg.body();
             if let Some(url) = body.strip_prefix("open_external:") {
                 open_in_system_browser(url);
             }
-        })
-        .build(&window)?;
+        });
+
+    #[cfg(target_os = "linux")]
+    let _webview = {
+        let container = window.default_vbox().ok_or_else(|| {
+            std::io::Error::other("Tao non ha creato il container GTK predefinito")
+        })?;
+        builder.build_gtk(container)?
+    };
+
+    #[cfg(not(target_os = "linux"))]
+    let _webview = builder.build(&window)?;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
