@@ -106,10 +106,8 @@ jobs:
 
       - name: Crea archivio
         shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.value }}
         run: |
-          NAME="${BIN_NAME}-${VERSION}-${{ matrix.target }}"
+          NAME="${BIN_NAME}-${{ matrix.target }}"
           cd "target/${{ matrix.target }}/release"
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             7z a "../../../${NAME}.zip" "${BIN_NAME}.exe"
@@ -139,37 +137,67 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Create or update date tag
+      - name: Allocate next date tag
+        id: release_tag
         if: github.ref == 'refs/heads/main'
         uses: actions/github-script@v7
         env:
-          TAG_NAME: ${{ needs.version.outputs.value }}
+          BASE_VERSION: ${{ needs.version.outputs.value }}
         with:
           script: |
-            const ref = `tags/${process.env.TAG_NAME}`;
-            const params = { owner: context.repo.owner, repo: context.repo.repo, ref };
-            try {
-              const existing = await github.rest.git.getRef(params);
-              if (existing.data.object.sha !== context.sha) {
-                await github.rest.git.updateRef({ ...params, sha: context.sha, force: true });
-              }
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              await github.rest.git.createRef({
+            const base = process.env.BASE_VERSION;
+            const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const suffixPattern = new RegExp(`^${escapedBase}\\.(\\d+)$`);
+
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const refs = await github.paginate(github.rest.git.listMatchingRefs, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                ref: `refs/${ref}`,
-                sha: context.sha,
+                ref: `tags/${base}`,
+                per_page: 100,
               });
+              const names = refs.map(({ ref }) => ref.slice('refs/tags/'.length));
+              const suffixes = names
+                .map((name) => name.match(suffixPattern))
+                .filter(Boolean)
+                .map((match) => Number(match[1]));
+              const hasBase = names.includes(base);
+              const highestSuffix = Math.max(0, ...suffixes);
+              const tag = hasBase || suffixes.length > 0
+                ? `${base}.${highestSuffix + 1}`
+                : base;
+
+              try {
+                await github.rest.git.createRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `refs/tags/${tag}`,
+                  sha: context.sha,
+                });
+                core.setOutput('value', tag);
+                return;
+              } catch (error) {
+                if (error.status !== 409 && error.status !== 422) throw error;
+              }
             }
+            throw new Error('Could not allocate a unique release tag after 10 attempts.');
+
+      - name: Version release assets
+        env:
+          RELEASE_TAG: ${{ steps.release_tag.outputs.value || github.ref_name }}
+        run: |
+          for file in dist/Platform-*; do
+            name="${file##*/}"
+            mv "$file" "dist/Platform-${RELEASE_TAG}-${name#Platform-}"
+          done
 
       - name: Checksum
         run: cd dist && sha256sum * > SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref == 'refs/heads/main' && needs.version.outputs.value || github.ref_name }}
+          tag_name: ${{ steps.release_tag.outputs.value || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: Platform ${{ needs.version.outputs.value }}
+          name: Platform ${{ steps.release_tag.outputs.value || needs.version.outputs.value }}
           files: dist/*
           generate_release_notes: true
